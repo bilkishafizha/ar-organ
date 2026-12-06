@@ -40,8 +40,15 @@
   #hud { position:fixed; left:0; right:0; top:0; z-index:10; display:none; padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 12px; text-align:center; color:#fff; pointer-events:none; }
   #hud span { display:inline-block; padding:8px 18px; background:rgba(0,0,0,.55); border-radius:999px; font-size:15px; }
   #hud b { font-size:18px; }
-  #hint { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom,0px) + 18px); z-index:10; display:none; text-align:center; color:#fff; font-size:13px; pointer-events:none; }
-  #hint span { display:inline-block; padding:6px 14px; background:rgba(0,0,0,.5); border-radius:999px; }
+  #info { position:fixed; left:12px; right:12px; bottom:calc(env(safe-area-inset-bottom,0px) + 12px); z-index:12; max-width:520px; margin:0 auto; box-sizing:border-box; padding:16px 18px 14px; color:#2b1a1d; background:rgba(255,255,255,.97); border-radius:20px; box-shadow:0 10px 36px rgba(0,0,0,.4); transform:translateY(calc(100% + 40px)); opacity:0; pointer-events:none; transition:transform .25s ease, opacity .25s ease; }
+  #info.show { transform:none; opacity:1; pointer-events:auto; }
+  #info .top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  #info h3 { margin:0; font-size:20px; line-height:1.2; color:var(--accent); }
+  #info .tog { flex:none; padding:7px 14px; font-size:13px; font-weight:600; color:var(--accent); background:#f8eeee; border:0; border-radius:999px; cursor:pointer; }
+  #info .fn { margin:10px 0 0; font-size:15px; line-height:1.55; }
+  #info .fn b { color:var(--accent); }
+  #info.min .fn { display:none; }
+  #reset { position:fixed; right:14px; top:calc(env(safe-area-inset-top,0px) + 62px); z-index:12; display:none; padding:9px 18px; font-size:14px; font-weight:700; color:var(--accent); background:#fff; border:0; border-radius:999px; box-shadow:0 4px 16px rgba(0,0,0,.35); cursor:pointer; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -80,7 +87,11 @@
 </div>
 
 <div id="hud"><span id="hudText">Arahkan kamera ke kartu organ</span></div>
-<div id="hint"><span>Geser jari = putar · Cubit = zoom</span></div>
+<button id="reset">Reset</button>
+<div id="info" aria-live="polite">
+  <div class="top"><h3 id="infoName"></h3><button class="tog" id="infoTog">Sembunyikan</button></div>
+  <p class="fn" id="infoFn"></p>
+</div>
 
 <script type="module">
 import * as THREE from 'three';
@@ -101,12 +112,28 @@ const ORGANS = [
   { file: 'kandungkemih', name: 'Kandung Kemih' },
 ];
 
+const INFO = {
+  jantung: 'Memompa darah ke seluruh tubuh. Darah kaya oksigen dialirkan ke seluruh bagian tubuh, sedangkan darah yang miskin oksigen dikirim ke paru-paru. Jantung terdiri dari empat ruang: dua serambi dan dua bilik.',
+  paru: 'Tempat pertukaran gas. Paru-paru menyerap oksigen dari udara yang dihirup dan mengeluarkan karbon dioksida saat embusan napas. Jumlahnya dua, yaitu paru kanan dan paru kiri.',
+  lambung: 'Mencerna makanan. Dinding lambung mengaduk makanan dan mencampurnya dengan asam lambung serta enzim hingga menjadi bubur halus, lalu mengirimnya ke usus halus.',
+  hati: 'Organ dalam terbesar di tubuh. Hati menghasilkan empedu untuk mencerna lemak, menyaring racun dari darah, serta menyimpan cadangan energi dan vitamin.',
+  usus: 'Menyerap sari makanan. Usus halus menyerap zat gizi ke dalam darah, sedangkan usus besar menyerap air dan membentuk sisa makanan yang akan dibuang.',
+  ginjal: 'Menyaring darah. Dua ginjal membuang sisa zat berbahaya dan kelebihan air dalam bentuk urine, serta menjaga keseimbangan cairan dan garam dalam tubuh.',
+  pankreas: 'Menghasilkan enzim pencernaan untuk memecah makanan di usus halus, dan hormon insulin yang mengatur kadar gula dalam darah.',
+  limpa: 'Menyaring darah dan menghancurkan sel darah merah yang sudah tua. Limpa juga membantu sistem kekebalan tubuh melawan kuman penyebab infeksi.',
+  otak: 'Pusat kendali tubuh. Otak mengatur pikiran, ingatan, perasaan, dan gerakan, serta mengendalikan kerja organ lain.',
+  kandungkemih: 'Menampung urine yang dikirim dari ginjal sebelum dikeluarkan dari tubuh. Dindingnya yang lentur membuatnya dapat mengembang saat terisi.',
+};
+
 const MODEL_SIZE = 0.7;    // ukuran model relatif terhadap lebar kartu (kartu = 1)
 const LIFT = 0.35;         // tinggi model melayang di atas kartu
 const STAND_ANGLE = 35;    // derajat: 0 = model menghadap lurus ke atas kartu, 90 = berdiri tegak. 35 pas untuk kartu di meja dilihat dari atas-depan
 
 const $ = (id) => document.getElementById(id);
-const hudText = $('hudText'), hud = $('hud'), hint = $('hint');
+const hudText = $('hudText'), hud = $('hud');
+const info = $('info'), infoName = $('infoName'), infoFn = $('infoFn'), infoTog = $('infoTog'), resetBtn = $('reset');
+const IDLE_TEXT = 'Arahkan kamera ke kartu organ', HINT_TEXT = 'Geser untuk memutar · Cubit untuk zoom';
+let hideTimer = null;
 
 let active = null;         // organ yang sedang terlihat kamera
 const states = [];
@@ -150,16 +177,19 @@ function buildState(anchor, cfg) {
   anchor.onTargetFound = () => {
     st.lock = null;
     active = st;
-    hudText.innerHTML = '<b>' + cfg.name + '</b>';
-    hint.style.display = 'block';
-    if (!st.loaded) hudText.innerHTML = '<b>' + cfg.name + '</b> · memuat model…';
+    clearTimeout(hideTimer);
+    hudText.textContent = st.loaded ? HINT_TEXT : 'Memuat model…';
+    infoName.textContent = cfg.name;
+    infoFn.textContent = INFO[cfg.file] || '';
+    info.classList.add('show');
+    resetBtn.style.display = 'block';
   };
   anchor.onTargetLost = () => {
     st.lock = null;
     if (active === st) {
       active = null;
-      hudText.textContent = 'Arahkan kamera ke kartu organ';
-      hint.style.display = 'none';
+      hudText.textContent = IDLE_TEXT;
+      hideTimer = setTimeout(() => { if (!active) { info.classList.remove('show'); resetBtn.style.display = 'none'; } }, 700);
     }
   };
   return st;
@@ -177,7 +207,7 @@ function fitAndAttach(st, gltfScene) {
   pivot.add(gltfScene);
   st.zoom.add(pivot);
   st.loaded = true;
-  if (active === st) hudText.innerHTML = '<b>' + st.cfg.name + '</b>';
+  if (active === st) hudText.textContent = HINT_TEXT;
 }
 
 async function loadAll() {
@@ -262,6 +292,12 @@ async function start() {
   });
   window.__ar = { states, mindarThree };   // untuk pengujian
 }
+
+infoTog.addEventListener('click', () => {
+  const min = info.classList.toggle('min');
+  infoTog.textContent = min ? 'Tampilkan' : 'Sembunyikan';
+});
+resetBtn.addEventListener('click', () => { if (active) { active.rotY = 0; active.rotX = 0; active.scale = 1; } });
 
 const modal = $('modal');
 $('go').addEventListener('click', () => { $('err').textContent = ''; modal.classList.add('show'); });
