@@ -117,13 +117,12 @@ function buildState(anchor, cfg) {
   const stand = new THREE.Group();   // berdiri di atas kartu
   const tilt = new THREE.Group();    // kemiringan (geser vertikal)
   const spinner = new THREE.Group(); // putar 360 (geser horizontal)
-  const beat = new THREE.Group();    // denyut (jantung)
   const zoom = new THREE.Group();    // zoom cubit
   stand.position.z = LIFT;
   stand.rotation.x = STAND_ANGLE * Math.PI / 180;
   anchor.group.add(stand);
-  stand.add(tilt); tilt.add(spinner); spinner.add(beat); beat.add(zoom);
-  const st = { cfg, stand, tilt, spinner, beat, zoom, rotY: 0, rotX: 0, scale: 1, loaded: false };
+  stand.add(tilt); tilt.add(spinner); spinner.add(zoom);
+  const st = { cfg, stand, tilt, spinner, zoom, rotY: 0, rotX: 0, scale: 1, loaded: false };
   anchor.onTargetFound = () => {
     active = st;
     hudText.innerHTML = '<b>' + cfg.name + '</b>';
@@ -186,7 +185,7 @@ function setupGestures(el) {
     if (!active) return;
     if (pts.size === 1) {
       active.rotY += dx * 0.012;
-      active.rotX = clamp(active.rotX + dy * 0.008, -1.1, 1.1);
+      active.rotX = clamp(active.rotX + dy * 0.008, -1.4, 1.4);
     } else if (pts.size === 2 && pinchStart > 0) {
       active.scale = clamp(scaleStart * dist() / pinchStart, 0.5, 2.8);
     }
@@ -207,6 +206,10 @@ async function start() {
     container,
     imageTargetSrc: './targets.mind',
     maxTrack: 1,
+    filterMinCF: 0.0001,   // makin kecil = makin stabil (tidak bergoyang)
+    filterBeta: 20,        // makin kecil = makin halus saat kamera bergerak
+    warmupTolerance: 8,    // kartu harus terbaca stabil dulu sebelum model muncul
+    missTolerance: 12,     // model tidak berkedip kalau kartu sesaat tidak terbaca
   });
   const { renderer, scene, camera } = mindarThree;
 
