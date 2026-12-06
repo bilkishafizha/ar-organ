@@ -1,0 +1,13 @@
+AR KARTU ORGAN TUBUH - cara upload ke GitHub Pages
+
+1. Ekstrak zip ini. Buka folder "ar-organ".
+2. Di github.com buat repository baru (New repository), nama bebas (misal: ar-organ), pilih Public.
+3. Klik "uploading an existing file". Pilih SEMUA isi folder ar-organ
+   (index.html, targets.mind, folder models, folder lib), lalu seret ke halaman GitHub.
+   Pastikan folder models dan lib ikut ter-upload. Klik Commit changes.
+4. Settings > Pages > Source: Deploy from a branch > Branch: main, folder: /(root) > Save.
+5. Tunggu 1-3 menit. Link muncul: https://NAMAKAMU.github.io/NAMAREPO/
+6. Buat QR dari link itu (cari "QR code generator"), cetak di dekat kartu.
+
+Catatan: jangan ubah nama file/folder. Urutan kartu di targets.mind:
+1 Jantung, 2 Paru, 3 Lambung, 4 Hati, 5 Usus, 6 Ginjal, 7 Pankreas, 8 Limpa, 9 Otak, 10 Kandung Kemih.

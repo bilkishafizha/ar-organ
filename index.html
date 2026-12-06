@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>AR Kartu Organ Tubuh</title>
+<style>
+  :root { --accent:#7a1320; }
+  html, body { margin:0; height:100%; background:#111; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; overscroll-behavior:none; }
+  #ar { position:fixed; inset:0; touch-action:none; -webkit-user-select:none; user-select:none; }
+  #ar canvas, #ar video { touch-action:none; }
+  #start { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:24px; text-align:center; color:#fff; background:linear-gradient(160deg,#5a0f18,#1b0508); }
+  #start h1 { margin:0; font-size:26px; }
+  #start p { margin:0; max-width:320px; line-height:1.5; opacity:.9; font-size:15px; }
+  #go { margin-top:8px; padding:14px 36px; font-size:18px; font-weight:700; color:var(--accent); background:#fff; border:0; border-radius:999px; }
+  #go:disabled { opacity:.6; }
+  #hud { position:fixed; left:0; right:0; top:0; z-index:10; display:none; padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 12px; text-align:center; color:#fff; pointer-events:none; }
+  #hud span { display:inline-block; padding:8px 18px; background:rgba(0,0,0,.55); border-radius:999px; font-size:15px; }
+  #hud b { font-size:18px; }
+  #hint { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom,0px) + 18px); z-index:10; display:none; text-align:center; color:#fff; font-size:13px; pointer-events:none; }
+  #hint span { display:inline-block; padding:6px 14px; background:rgba(0,0,0,.5); border-radius:999px; }
+  #err { color:#ffd0d0; }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "./lib/three.module.js",
+    "three/addons/": "./lib/addons/",
+    "mindar-image-three": "./lib/mindar-image-three.prod.js"
+} }
+</script>
+</head>
+<body>
+<div id="ar"></div>
+
+<div id="start">
+  <h1>AR Kartu Organ Tubuh</h1>
+  <p>Tekan <b>Mulai</b>, izinkan kamera, lalu arahkan kamera ke salah satu kartu organ. Organ 3D akan muncul di atas kartu.</p>
+  <p>Geser satu jari untuk memutar. Cubit dua jari untuk zoom.</p>
+  <button id="go">Mulai</button>
+  <p id="err"></p>
+</div>
+
+<div id="hud"><span id="hudText">Arahkan kamera ke kartu organ</span></div>
+<div id="hint"><span>Geser jari = putar · Cubit = zoom</span></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MindARThree } from 'mindar-image-three';
+
+// Urutan HARUS sama dengan urutan gambar saat dikompilasi ke targets.mind (01..10).
+const ORGANS = [
+  { file: 'jantung',      name: 'Jantung',       beat: true },
+  { file: 'paru',         name: 'Paru-paru' },
+  { file: 'lambung',      name: 'Lambung' },
+  { file: 'hati',         name: 'Hati' },
+  { file: 'usus',         name: 'Usus' },
+  { file: 'ginjal',       name: 'Ginjal' },
+  { file: 'pankreas',     name: 'Pankreas' },
+  { file: 'limpa',        name: 'Limpa' },
+  { file: 'otak',         name: 'Otak' },
+  { file: 'kandungkemih', name: 'Kandung Kemih' },
+];
+
+const MODEL_SIZE = 0.7;    // ukuran model relatif terhadap lebar kartu (kartu = 1)
+const LIFT = 0.35;         // tinggi model melayang di atas kartu
+const STAND_ANGLE = 35;    // derajat: 0 = model menghadap lurus ke atas kartu, 90 = berdiri tegak. 35 pas untuk kartu di meja dilihat dari atas-depan
+const BEAT_PERIOD = 0.9;   // detik per detak jantung
+
+const $ = (id) => document.getElementById(id);
+const hudText = $('hudText'), hud = $('hud'), hint = $('hint');
+
+let active = null;         // organ yang sedang terlihat kamera
+const states = [];
+
+function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+function beatScale(t) {
+  const ph = (t % BEAT_PERIOD) / BEAT_PERIOD;
+  const g = (c, w) => Math.exp(-Math.pow((ph - c) / w, 2));
+  return 1 + 0.07 * g(0.12, 0.05) + 0.045 * g(0.35, 0.045);
+}
+
+function buildState(anchor, cfg) {
+  const stand = new THREE.Group();   // berdiri di atas kartu
+  const tilt = new THREE.Group();    // kemiringan (geser vertikal)
+  const spinner = new THREE.Group(); // putar 360 (geser horizontal)
+  const beat = new THREE.Group();    // denyut (jantung)
+  const zoom = new THREE.Group();    // zoom cubit
+  stand.position.z = LIFT;
+  stand.rotation.x = STAND_ANGLE * Math.PI / 180;
+  anchor.group.add(stand);
+  stand.add(tilt); tilt.add(spinner); spinner.add(beat); beat.add(zoom);
+  const st = { cfg, stand, tilt, spinner, beat, zoom, rotY: 0, rotX: 0, scale: 1, loaded: false };
+  anchor.onTargetFound = () => {
+    active = st;
+    hudText.innerHTML = '<b>' + cfg.name + '</b>';
+    hint.style.display = 'block';
+    if (!st.loaded) hudText.innerHTML = '<b>' + cfg.name + '</b> · memuat model…';
+  };
+  anchor.onTargetLost = () => {
+    if (active === st) {
+      active = null;
+      hudText.textContent = 'Arahkan kamera ke kartu organ';
+      hint.style.display = 'none';
+    }
+  };
+  return st;
+}
+
+function fitAndAttach(st, gltfScene) {
+  gltfScene.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(gltfScene);
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  const s = MODEL_SIZE / Math.max(size.x, size.y, size.z);
+  gltfScene.position.sub(center);
+  const pivot = new THREE.Group();
+  pivot.scale.setScalar(s);
+  pivot.add(gltfScene);
+  st.zoom.add(pivot);
+  st.loaded = true;
+  if (active === st) hudText.innerHTML = '<b>' + st.cfg.name + '</b>';
+}
+
+async function loadAll() {
+  const loader = new GLTFLoader();
+  let next = 0;
+  const worker = async () => {
+    while (next < ORGANS.length) {
+      const i = next++;
+      try {
+        const gltf = await loader.loadAsync('./models/' + ORGANS[i].file + '.glb');
+        fitAndAttach(states[i], gltf.scene);
+      } catch (e) { console.error('Gagal memuat', ORGANS[i].file, e); }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+}
+
+function setupGestures(el) {
+  const pts = new Map();
+  let pinchStart = 0, scaleStart = 1;
+  const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  el.addEventListener('pointerdown', (e) => {
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { el.setPointerCapture(e.pointerId); } catch (_) {}
+    if (pts.size === 2 && active) { pinchStart = dist(); scaleStart = active.scale; }
+  });
+  el.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (!active) return;
+    if (pts.size === 1) {
+      active.rotY += dx * 0.012;
+      active.rotX = clamp(active.rotX + dy * 0.008, -1.1, 1.1);
+    } else if (pts.size === 2 && pinchStart > 0) {
+      active.scale = clamp(scaleStart * dist() / pinchStart, 0.5, 2.8);
+    }
+  });
+  const up = (e) => { pts.delete(e.pointerId); pinchStart = 0; };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('wheel', (e) => {            // untuk tes di laptop
+    if (!active) return;
+    active.scale = clamp(active.scale * (e.deltaY < 0 ? 1.08 : 0.92), 0.5, 2.8);
+    e.preventDefault();
+  }, { passive: false });
+}
+
+async function start() {
+  const container = $('ar');
+  const mindarThree = new MindARThree({
+    container,
+    imageTargetSrc: './targets.mind',
+    maxTrack: 1,
+  });
+  const { renderer, scene, camera } = mindarThree;
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x777777, 2.2));
+  const dir = new THREE.DirectionalLight(0xffffff, 2.0);
+  dir.position.set(0.5, 1, 1);
+  scene.add(dir);
+
+  ORGANS.forEach((cfg, i) => states.push(buildState(mindarThree.addAnchor(i), cfg)));
+
+  await mindarThree.start();
+  $('start').style.display = 'none';
+  hud.style.display = 'block';
+  setupGestures(container);
+  loadAll();
+
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const t = clock.getElapsedTime();
+    for (const st of states) {
+      st.spinner.rotation.y = st.rotY;
+      st.tilt.rotation.x = st.rotX;
+      st.zoom.scale.setScalar(st.scale);
+      st.beat.scale.setScalar(st.cfg.beat ? beatScale(t) : 1);
+    }
+    renderer.render(scene, camera);
+  });
+  window.__ar = { states, mindarThree };   // untuk pengujian
+}
+
+$('go').addEventListener('click', async () => {
+  $('go').disabled = true; $('go').textContent = 'Memuat…'; $('err').textContent = '';
+  try { await start(); }
+  catch (e) {
+    console.error(e);
+    $('go').disabled = false; $('go').textContent = 'Coba lagi';
+    $('err').textContent = 'Kamera tidak bisa dibuka. Pastikan izin kamera diaktifkan dan halaman dibuka lewat https.';
+  }
+});
+</script>
+</body>
+</html>
