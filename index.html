@@ -9,17 +9,33 @@
   html, body { margin:0; height:100%; background:#111; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; overscroll-behavior:none; }
   #ar { position:fixed; inset:0; touch-action:none; -webkit-user-select:none; user-select:none; }
   #ar canvas, #ar video { touch-action:none; }
-  #start { position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:16px; padding:24px; text-align:center; color:#fff; background:linear-gradient(160deg,#5a0f18,#1b0508); }
-  #start h1 { margin:0; font-size:26px; }
-  #start p { margin:0; max-width:320px; line-height:1.5; opacity:.9; font-size:15px; }
-  #go { margin-top:8px; padding:14px 36px; font-size:18px; font-weight:700; color:var(--accent); background:#fff; border:0; border-radius:999px; }
+  #start { position:fixed; inset:0; z-index:20; background:#571f27 url('./halaman-awal.jpg') center 35% / cover no-repeat; }
+  #startWrap { position:absolute; left:0; right:0; bottom:0; z-index:1; display:flex; justify-content:center; padding:0 24px calc(env(safe-area-inset-bottom,0px) + 9vh); }
+  #go { min-width:200px; padding:16px 52px; font-size:20px; font-weight:700; letter-spacing:.5px; color:var(--accent); background:#fff; border:0; border-radius:999px; box-shadow:0 0 0 4px rgba(87,31,39,.85), 0 8px 28px rgba(0,0,0,.4); cursor:pointer; }
+  #go:active { transform:scale(.97); }
   #go:disabled { opacity:.6; }
+
+  #modal { position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; padding:20px; background:rgba(20,5,8,.62); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
+  #modal.show { display:flex; animation:fade .2s ease; }
+  @keyframes fade { from { opacity:0; } to { opacity:1; } }
+  #card { width:100%; max-width:420px; max-height:100%; overflow:auto; box-sizing:border-box; padding:28px 26px 22px; background:#fff; border-radius:22px; box-shadow:0 20px 60px rgba(0,0,0,.45); color:#2b1a1d; }
+  #card .bar { width:48px; height:5px; margin:0 0 16px; border-radius:99px; background:var(--accent); }
+  #card h2 { margin:0 0 6px; font-size:22px; line-height:1.25; color:var(--accent); }
+  #card .sub { margin:0 0 18px; font-size:14px; line-height:1.5; color:#6b5559; }
+  #card .step { margin:0 0 12px; padding:14px 16px; border-radius:14px; background:#f8eeee; }
+  #card .step b { display:block; margin-bottom:4px; font-size:13px; letter-spacing:.6px; text-transform:uppercase; color:var(--accent); }
+  #card .step p { margin:0; font-size:15px; line-height:1.55; }
+  #card .actions { display:flex; flex-direction:column; gap:8px; margin-top:18px; }
+  #ok { padding:14px; font-size:17px; font-weight:700; color:#fff; background:var(--accent); border:0; border-radius:999px; cursor:pointer; }
+  #ok:disabled { opacity:.6; }
+  #back { padding:10px; font-size:15px; color:#6b5559; background:none; border:0; cursor:pointer; }
+  #err { margin:10px 0 0; font-size:13px; line-height:1.4; color:#b3261e; text-align:center; }
+  #err:empty { display:none; }
   #hud { position:fixed; left:0; right:0; top:0; z-index:10; display:none; padding:calc(env(safe-area-inset-top,0px) + 12px) 16px 12px; text-align:center; color:#fff; pointer-events:none; }
   #hud span { display:inline-block; padding:8px 18px; background:rgba(0,0,0,.55); border-radius:999px; font-size:15px; }
   #hud b { font-size:18px; }
   #hint { position:fixed; left:0; right:0; bottom:calc(env(safe-area-inset-bottom,0px) + 18px); z-index:10; display:none; text-align:center; color:#fff; font-size:13px; pointer-events:none; }
   #hint span { display:inline-block; padding:6px 14px; background:rgba(0,0,0,.5); border-radius:999px; }
-  #err { color:#ffd0d0; }
 </style>
 <script type="importmap">
 { "imports": {
@@ -33,11 +49,28 @@
 <div id="ar"></div>
 
 <div id="start">
-  <h1>AR Kartu Organ Tubuh</h1>
-  <p>Tekan <b>Mulai</b>, izinkan kamera, lalu arahkan kamera ke salah satu kartu organ. Organ 3D akan muncul di atas kartu.</p>
-  <p>Geser satu jari untuk memutar. Cubit dua jari untuk zoom.</p>
-  <button id="go">Mulai</button>
-  <p id="err"></p>
+  <div id="startWrap"><button id="go">Mulai</button></div>
+</div>
+
+<div id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div id="card">
+    <div class="bar"></div>
+    <h2 id="mTitle">AR Kartu Organ Tubuh</h2>
+    <p class="sub">Lihat organ tubuh dalam bentuk 3D langsung di atas kartu.</p>
+    <div class="step">
+      <b>Cara memulai</b>
+      <p>Tekan Mulai, izinkan kamera, lalu arahkan kamera ke salah satu kartu organ. Organ 3D akan muncul di atas kartu.</p>
+    </div>
+    <div class="step">
+      <b>Cara menggunakan</b>
+      <p>Geser satu jari untuk memutar. Cubit dua jari untuk zoom.</p>
+    </div>
+    <p id="err"></p>
+    <div class="actions">
+      <button id="ok">Mulai</button>
+      <button id="back">Kembali</button>
+    </div>
+  </div>
 </div>
 
 <div id="hud"><span id="hudText">Arahkan kamera ke kartu organ</span></div>
@@ -50,7 +83,7 @@ import { MindARThree } from 'mindar-image-three';
 
 // Urutan HARUS sama dengan urutan gambar saat dikompilasi ke targets.mind (01..10).
 const ORGANS = [
-  { file: 'jantung',      name: 'Jantung',       beat: true },
+  { file: 'jantung',      name: 'Jantung' },
   { file: 'paru',         name: 'Paru-paru' },
   { file: 'lambung',      name: 'Lambung' },
   { file: 'hati',         name: 'Hati' },
@@ -65,7 +98,6 @@ const ORGANS = [
 const MODEL_SIZE = 0.7;    // ukuran model relatif terhadap lebar kartu (kartu = 1)
 const LIFT = 0.35;         // tinggi model melayang di atas kartu
 const STAND_ANGLE = 35;    // derajat: 0 = model menghadap lurus ke atas kartu, 90 = berdiri tegak. 35 pas untuk kartu di meja dilihat dari atas-depan
-const BEAT_PERIOD = 0.9;   // detik per detak jantung
 
 const $ = (id) => document.getElementById(id);
 const hudText = $('hudText'), hud = $('hud'), hint = $('hint');
@@ -74,12 +106,6 @@ let active = null;         // organ yang sedang terlihat kamera
 const states = [];
 
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
-
-function beatScale(t) {
-  const ph = (t % BEAT_PERIOD) / BEAT_PERIOD;
-  const g = (c, w) => Math.exp(-Math.pow((ph - c) / w, 2));
-  return 1 + 0.07 * g(0.12, 0.05) + 0.045 * g(0.35, 0.045);
-}
 
 function buildState(anchor, cfg) {
   const stand = new THREE.Group();   // berdiri di atas kartu
@@ -191,26 +217,29 @@ async function start() {
   setupGestures(container);
   loadAll();
 
-  const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
-    const t = clock.getElapsedTime();
     for (const st of states) {
       st.spinner.rotation.y = st.rotY;
       st.tilt.rotation.x = st.rotX;
       st.zoom.scale.setScalar(st.scale);
-      st.beat.scale.setScalar(st.cfg.beat ? beatScale(t) : 1);
     }
     renderer.render(scene, camera);
   });
   window.__ar = { states, mindarThree };   // untuk pengujian
 }
 
-$('go').addEventListener('click', async () => {
-  $('go').disabled = true; $('go').textContent = 'Memuat…'; $('err').textContent = '';
-  try { await start(); }
-  catch (e) {
+const modal = $('modal');
+$('go').addEventListener('click', () => { $('err').textContent = ''; modal.classList.add('show'); });
+$('back').addEventListener('click', () => { modal.classList.remove('show'); });
+$('ok').addEventListener('click', async () => {
+  const ok = $('ok');
+  ok.disabled = true; ok.textContent = 'Memuat…'; $('err').textContent = '';
+  try {
+    await start();
+    modal.classList.remove('show');
+  } catch (e) {
     console.error(e);
-    $('go').disabled = false; $('go').textContent = 'Coba lagi';
+    ok.disabled = false; ok.textContent = 'Coba lagi';
     $('err').textContent = 'Kamera tidak bisa dibuka. Pastikan izin kamera diaktifkan dan halaman dibuka lewat https.';
   }
 });
