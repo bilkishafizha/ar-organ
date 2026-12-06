@@ -9,11 +9,17 @@
   html, body { margin:0; height:100%; background:#111; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overflow:hidden; overscroll-behavior:none; }
   #ar { position:fixed; inset:0; touch-action:none; -webkit-user-select:none; user-select:none; }
   #ar canvas, #ar video { touch-action:none; }
-  #start { position:fixed; inset:0; z-index:20; background:#571f27 url('./halaman-awal.jpg') center 35% / cover no-repeat; }
+  #start { position:fixed; inset:0; z-index:20; background:#5a2128 url('./halaman-awal.jpg') center / contain no-repeat; }
   #startWrap { position:absolute; left:0; right:0; bottom:0; z-index:1; display:flex; justify-content:center; padding:0 24px calc(env(safe-area-inset-bottom,0px) + 9vh); }
   #go { min-width:200px; padding:16px 52px; font-size:20px; font-weight:700; letter-spacing:.5px; color:var(--accent); background:#fff; border:0; border-radius:999px; box-shadow:0 0 0 4px rgba(87,31,39,.85), 0 8px 28px rgba(0,0,0,.4); cursor:pointer; }
   #go:active { transform:scale(.97); }
   #go:disabled { opacity:.6; }
+  #ttl { display:none; margin:0; font-size:27px; line-height:1.2; font-weight:800; text-align:center; color:#fff; text-shadow:0 2px 12px rgba(0,0,0,.35); }
+  @media (orientation: portrait) {
+    #start { background-image:url('./halaman-awal-hp.jpg'); background-size:auto 100%; background-position:center bottom; }
+    #startWrap { top:0; bottom:auto; flex-direction:column; align-items:center; gap:16px; padding:calc(env(safe-area-inset-top,0px) + 7vh) 24px 0; }
+    #ttl { display:block; }
+  }
 
   #modal { position:fixed; inset:0; z-index:30; display:none; align-items:center; justify-content:center; padding:20px; background:rgba(20,5,8,.62); backdrop-filter:blur(4px); -webkit-backdrop-filter:blur(4px); }
   #modal.show { display:flex; animation:fade .2s ease; }
@@ -49,7 +55,7 @@
 <div id="ar"></div>
 
 <div id="start">
-  <div id="startWrap"><button id="go">Mulai</button></div>
+  <div id="startWrap"><h1 id="ttl">AR Kartu Organ Tubuh</h1><button id="go">Mulai</button></div>
 </div>
 
 <div id="modal" role="dialog" aria-modal="true" aria-labelledby="mTitle">
