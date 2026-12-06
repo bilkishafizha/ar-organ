@@ -111,6 +111,29 @@ const hudText = $('hudText'), hud = $('hud'), hint = $('hint');
 let active = null;         // organ yang sedang terlihat kamera
 const states = [];
 
+// ---- Penahan getar: model dikunci diam kalau kartu hanya bergetar sedikit ----
+const DEAD_POS = 0.02;    // jarak (satuan lebar kartu) di bawahnya dianggap getaran
+const DEAD_ANG = 0.035;   // sudut (radian, sekitar 2 derajat) di bawahnya dianggap getaran
+const FOLLOW = 0.35;      // seberapa cepat model menyusul kalau kartu benar-benar bergerak
+const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _s = new THREE.Vector3();
+function stabilize(st, group) {
+  group.matrix.decompose(_p, _q, _s);
+  if (!st.lock) {
+    st.lock = { p: _p.clone(), q: _q.clone(), s: _s.clone() };
+  } else {
+    const dp = _p.distanceTo(st.lock.p) / (_s.x || 1);   // dalam satuan lebar kartu
+    const da = 2 * Math.acos(Math.min(1, Math.abs(_q.dot(st.lock.q))));
+    if (dp > DEAD_POS || da > DEAD_ANG) {
+      const f = (dp > 0.25 || da > 0.5) ? 1 : FOLLOW;   // gerakan besar: langsung menyusul
+      st.lock.p.lerp(_p, f);
+      st.lock.q.slerp(_q, f);
+      st.lock.s.copy(_s);
+    }
+  }
+  group.matrix = new THREE.Matrix4().compose(st.lock.p, st.lock.q, st.lock.s);
+}
+window.__stabilize = stabilize;
+
 function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
 function buildState(anchor, cfg) {
@@ -123,13 +146,16 @@ function buildState(anchor, cfg) {
   anchor.group.add(stand);
   stand.add(tilt); tilt.add(spinner); spinner.add(zoom);
   const st = { cfg, stand, tilt, spinner, zoom, rotY: 0, rotX: 0, scale: 1, loaded: false };
+  anchor.onTargetUpdate = () => { if (anchor.visible && anchor.group.visible) stabilize(st, anchor.group); };
   anchor.onTargetFound = () => {
+    st.lock = null;
     active = st;
     hudText.innerHTML = '<b>' + cfg.name + '</b>';
     hint.style.display = 'block';
     if (!st.loaded) hudText.innerHTML = '<b>' + cfg.name + '</b> · memuat model…';
   };
   anchor.onTargetLost = () => {
+    st.lock = null;
     if (active === st) {
       active = null;
       hudText.textContent = 'Arahkan kamera ke kartu organ';
@@ -206,8 +232,8 @@ async function start() {
     container,
     imageTargetSrc: './targets.mind',
     maxTrack: 1,
-    filterMinCF: 0.0001,   // makin kecil = makin stabil (tidak bergoyang)
-    filterBeta: 20,        // makin kecil = makin halus saat kamera bergerak
+    filterMinCF: 0.0005,   // makin kecil = makin stabil (tidak bergoyang)
+    filterBeta: 100,       // makin kecil = makin halus saat kamera bergerak
     warmupTolerance: 8,    // kartu harus terbaca stabil dulu sebelum model muncul
     missTolerance: 12,     // model tidak berkedip kalau kartu sesaat tidak terbaca
   });
